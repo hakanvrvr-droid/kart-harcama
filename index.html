@@ -411,7 +411,7 @@ async function importExcel(file){
     if(!best||!best.length){m.textContent='Dosyada satır yok';return}
     // başlık satırını bul
     let hi=-1,map={};
-    for(let i=0;i<Math.min(best.length,15);i++){
+    for(let i=0;i<Math.min(best.length,100);i++){
       const mm={};best[i].forEach((c,j)=>{
         const k=norm(String(c));if(!k)return;
         if(/^(ISLEM|ISLEMLER|ACIKLAMA|ISLEMACIKLAMA|ISYERI|ISLEMADI)$/.test(k)&&mm.islem===undefined)mm.islem=j;
@@ -422,10 +422,11 @@ async function importExcel(file){
         else if(/^(TARIH|ISLEMTARIHI)$/.test(k)&&mm.tarih===undefined)mm.tarih=j;
         else if(/^(DONEM|AY|EKSTREDONEMI)$/.test(k))mm.donem=j;
       });
-      if(mm.islem!==undefined){hi=i;map=mm;break}
+      if(mm.islem!==undefined&&Object.keys(mm).length>=2){hi=i;map=mm;break}
     }
+    if(hi<0){m.textContent='Başlık satırı bulunamadı. Excel\'de bir satırda şu başlıklar olmalı: İşlemler, Tutar, İşlem Tarihi (Sektör, Tür, Firma isteğe bağlı).';return}
     const secili=$('#inDonem').value;
-    const by=new Map();let n=0;
+    const by=new Map();let n=0,sk=0;
     const start=hi>=0?hi+1:0;
     for(let i=start;i<best.length;i++){
       const r=best[i];if(!r||!r.some(c=>String(c).trim()))continue;
@@ -434,14 +435,21 @@ async function importExcel(file){
         const g=k=>map[k]!==undefined?cellStr(r[map[k]]):'';
         const d=map.donem!==undefined?parseDonem(cellStr(r[map.donem])):'';if(d)donem=d;
         if(!g('islem'))continue;
-        line=[g('islem'),g('sektor'),g('tur'),g('firma'),g('tutar'),g('tarih')];
-      }else line=r.map(cellStr);
+        const tr=g('tarih'),tt=g('tutar');
+        if(map.tarih!==undefined&&(/^[-–—\s]*$/.test(tr)||!/\d/.test(tr))){sk++;continue}
+        if(map.tutar!==undefined&&!isAmt(tt)){sk++;continue}
+        line=[g('islem'),g('sektor'),g('tur'),g('firma'),tt,tr];
+      }else{
+        const cs=r.map(cellStr);
+        if(!(cs.some(isDate)&&cs.some((c,j)=>j>0&&isAmt(c)))){sk++;continue}
+        line=cs;
+      }
       if(!by.has(donem))by.set(donem,[]);by.get(donem).push(line.join('\t'));n++;
     }
     if(!n){m.textContent='Satır bulunamadı';return}
     if(!secili&&by.size===1&&[...by.keys()][0]==='')return toast('Önce dönemi seç');
     const miss=[];if(hi>=0){if(map.tutar===undefined)miss.push('Tutar');}else miss.push('başlık satırı');
-    m.textContent=`${n} satır okundu`+(by.size>1?` · ${by.size} dönem`:'')+(miss.length?` · uyarı: ${miss.join(', ')} bulunamadı`:'')+'.';
+    m.textContent=`${n} satır okundu`+(sk?` · ${sk} satır (tarihi/tutarı boş) alınmadı`:'')+(by.size>1?` · ${by.size} dönem`:'')+(miss.length?` · uyarı: ${miss.join(', ')} bulunamadı`:'')+'.';
     doImport([...by].map(([donem,l])=>({donem,txt:l.join('\n')})));
   }catch(e){m.textContent='Excel okunamadı: '+e.message}
 }
@@ -476,7 +484,7 @@ function parsePaste(text,donem){
     const n0=norm(cells[0]);
     if(/^ISLEMLER?$/.test(n0)||/^(ISLEM|ACIKLAMA|TARIH)/.test(n0)&&cells.length>1&&/^(SEKTOR|TUTAR)/.test(norm(cells[1])))continue;
     const islem=cells[0];
-    if(/RESTORANLARDA/.test(n0)||/^(ODEME|ONCEKIDONEM|TOPLAM)/.test(n0)){warn.skipped++;continue}
+    if(/RESTORANLARDA/.test(n0)||/^(ODEME|ONCEKIDONEM|TOPLAM|MUSTERI|KULLANILABILIR|KALANTAKSIT|GUNCEL|NAKITCEKIM|HESAPKESIM|SONODEME|KARTNUMARASI|KARTLIMITI|ASGARI|DONEMBORCU|DONEMICI|DOVIZ|ISLEMTARIHI|ISLEMLER)/.test(n0)){warn.skipped++;continue}
     let sektor='',tutar=null,tarih='';const txt=[];
     cells.slice(1).forEach((c,i)=>{
       if(!c)return;
@@ -487,6 +495,7 @@ function parsePaste(text,donem){
     });
     const tk=islem.match(/(\d+)\/(\d+)\s*taksid/i);
     const iade=/iade/i.test(islem);
+    if(tutar!==null&&tutar<0&&/(ODEME|BANKACILIGI|HAVALE|EFT|VIRMAN|MOBIL|NAKITYATIRMA|TAHSILAT)/.test(n0)){warn.skipped++;continue}
     if(tutar!==null&&iade&&tutar>0)tutar=-tutar;
     if(tutar===null)warn.noAmt++;
     const t={id:uid(),donem,tarih,islem,sektor,tutar:tutar??0,tutarYok:tutar===null,taksit:tk?tk[0].replace(/\s*taksid.*/i,''):'',iade};
