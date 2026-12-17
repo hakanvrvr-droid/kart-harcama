@@ -90,8 +90,10 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--text)"><input type="checkbox" id="inReplace" checked style="width:auto"> Bu dönemin eski kayıtlarını sil, yenisiyle değiştir</label>
     <div class="row" style="margin-top:10px">
       <button class="btn sec" id="btnPdf">📄 PDF ekstre seç</button>
+      <button class="btn sec" id="btnXls">📊 Excel seç</button>
     </div>
     <input type="file" id="pdfFile" accept="application/pdf,.pdf" style="display:none">
+    <input type="file" id="xlsFile" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" style="display:none">
     <p class="muted" id="pdfMsg"></p>
     <div class="row" style="margin-top:4px">
       <button class="btn" id="btnImport">Çözümle ve doldur</button>
@@ -102,7 +104,7 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
     <h2>Nasıl yüklenir?</h2>
     <ol class="help">
       <li><b>PDF ile:</b> WhatsApp'taki PDF'e dokun, Paylaş/Farklı kaydet ile telefona kaydet. Burada dönemi seç, "PDF ekstre seç" > dosyayı seç. Satırlar PDF'ten otomatik okunur, Tür/Firma doldurulur ve İşlemler sekmesi açılır.</li>
-      <li><b>Excel ile:</b> Bankanın ekstresini Excel'de aç. <b>İşlemler, Sektör, Tutar</b> (varsa Tarih) sütunlarını satırlarıyla seç ve kopyala. Başlık satırı olsa da olur.</li>
+      <li><b>Excel ile:</b> "Excel seç" ile .xlsx/.xls/.csv dosyasını seç. İlk satırda başlıklar olmalı: <b>İşlemler, Sektör, Tür, Firma, Tutar, Tarih</b> (Dönem sütunu da olabilir). Tür ve Firma dolu satırlar senin kararın sayılır ve öğrenilir, boş olanlar otomatik doldurulur. Ya da bankanın ekstresini Excel'de aç. <b>İşlemler, Sektör, Tutar</b> (varsa Tarih) sütunlarını satırlarıyla seç ve kopyala. Başlık satırı olsa da olur.</li>
       <li>Bu sayfadaki alana yapıştır (ya da "Panodan yapıştır"). Dönemi seç.</li>
       <li><b>Çözümle ve doldur</b>'a bas. Uygulama Tür ve Firma'yı daha önce öğrendiklerinden doldurur.</li>
       <li><b>İşlemler</b> sekmesinde: <span class="badge maybe">sarı</span> = tereddüt (öneri yazılı), <span class="badge unknown">kırmızı</span> = bilmiyorum. Dokunup düzelt; her düzeltme uygulamayı eğitir, sonraki ay aynı işyeri kendiliğinden gelir.</li>
@@ -382,6 +384,68 @@ function pdfToRows(L){
   let donem=null;if(sp&&AYN[sp[1].toLocaleLowerCase('tr')])donem=`${sp[2]}-${pad2(AYN[sp[1].toLocaleLowerCase('tr')])}`;
   return{rows,skipped,cashback,stmtTotal:tot?parseNum(tot[1]):null,donem};
 }
+
+/* ---------- Excel / CSV yükleme ---------- */
+function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('Kütüphane yüklenemedi'));document.head.appendChild(e)})}
+function parseDonem(v){
+  v=String(v||'').trim();let m;
+  if((m=v.match(/(\d{4})[-/.](\d{1,2})/)))return `${m[1]}-${pad2(m[2])}`;
+  if((m=v.match(/(\d{1,2})[-/.](\d{4})/)))return `${m[2]}-${pad2(m[1])}`;
+  if((m=v.match(/([A-Za-zÇĞİÖŞÜçğıöşü]+)\s*(\d{4})/))&&AYN[m[1].toLocaleLowerCase('tr')])return `${m[2]}-${pad2(AYN[m[1].toLocaleLowerCase('tr')])}`;
+  return '';
+}
+const cellStr=v=>{
+  if(v==null)return '';
+  if(v instanceof Date)return `${pad2(v.getDate())}.${pad2(v.getMonth()+1)}.${v.getFullYear()}`;
+  if(typeof v==='number')return String(v).replace('.',',');
+  return String(v).replace(/[\t\r\n]+/g,' ').trim();
+};
+async function importExcel(file){
+  const m=$('#pdfMsg');m.textContent='Excel okunuyor…';
+  try{
+    if(!window.XLSX)await loadScript('./xlsx.full.min.js');
+    const buf=await file.arrayBuffer();
+    const wb=/\.csv$/i.test(file.name)?XLSX.read(new TextDecoder('utf-8').decode(buf),{type:'string',cellDates:true}):XLSX.read(buf,{type:'array',cellDates:true});
+    let best=null;
+    for(const n of wb.SheetNames){const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});if(!best||r.length>best.length)best=r}
+    if(!best||!best.length){m.textContent='Dosyada satır yok';return}
+    // başlık satırını bul
+    let hi=-1,map={};
+    for(let i=0;i<Math.min(best.length,15);i++){
+      const mm={};best[i].forEach((c,j)=>{
+        const k=norm(String(c));if(!k)return;
+        if(/^(ISLEM|ISLEMLER|ACIKLAMA|ISLEMACIKLAMA|ISYERI|ISLEMADI)$/.test(k)&&mm.islem===undefined)mm.islem=j;
+        else if(/^SEKTOR/.test(k))mm.sektor=j;
+        else if(/^TUR$/.test(k))mm.tur=j;
+        else if(/^FIRMA$/.test(k))mm.firma=j;
+        else if(/^(TUTAR|TUTARTL|HARCAMA)$/.test(k)&&mm.tutar===undefined)mm.tutar=j;
+        else if(/^(TARIH|ISLEMTARIHI)$/.test(k)&&mm.tarih===undefined)mm.tarih=j;
+        else if(/^(DONEM|AY|EKSTREDONEMI)$/.test(k))mm.donem=j;
+      });
+      if(mm.islem!==undefined){hi=i;map=mm;break}
+    }
+    const secili=$('#inDonem').value;
+    const by=new Map();let n=0;
+    const start=hi>=0?hi+1:0;
+    for(let i=start;i<best.length;i++){
+      const r=best[i];if(!r||!r.some(c=>String(c).trim()))continue;
+      let line,donem=secili;
+      if(hi>=0){
+        const g=k=>map[k]!==undefined?cellStr(r[map[k]]):'';
+        const d=map.donem!==undefined?parseDonem(cellStr(r[map.donem])):'';if(d)donem=d;
+        if(!g('islem'))continue;
+        line=[g('islem'),g('sektor'),g('tur'),g('firma'),g('tutar'),g('tarih')];
+      }else line=r.map(cellStr);
+      if(!by.has(donem))by.set(donem,[]);by.get(donem).push(line.join('\t'));n++;
+    }
+    if(!n){m.textContent='Satır bulunamadı';return}
+    if(!secili&&by.size===1&&[...by.keys()][0]==='')return toast('Önce dönemi seç');
+    const miss=[];if(hi>=0){if(map.tutar===undefined)miss.push('Tutar');}else miss.push('başlık satırı');
+    m.textContent=`${n} satır okundu`+(by.size>1?` · ${by.size} dönem`:'')+(miss.length?` · uyarı: ${miss.join(', ')} bulunamadı`:'')+'.';
+    doImport([...by].map(([donem,l])=>({donem,txt:l.join('\n')})));
+  }catch(e){m.textContent='Excel okunamadı: '+e.message}
+}
+
 async function importPdf(file){
   const m=$('#pdfMsg');m.textContent='PDF okunuyor…';
   try{
@@ -405,13 +469,15 @@ async function importPdf(file){
 
 /* ---------- içe aktarma ---------- */
 function parsePaste(text,donem){
-  const out=[];const warn={noAmt:0};
+  const out=[];const warn={noAmt:0,skipped:0};
   for(let line of text.split(/\r?\n/)){
     if(!line.trim())continue;
     const cells=line.split('\t').map(c=>c.trim());
     const n0=norm(cells[0]);
     if(/^ISLEMLER?$/.test(n0)||/^(ISLEM|ACIKLAMA|TARIH)/.test(n0)&&cells.length>1&&/^(SEKTOR|TUTAR)/.test(norm(cells[1])))continue;
-    const islem=cells[0];let sektor='',tutar=null,tarih='';const txt=[];
+    const islem=cells[0];
+    if(/RESTORANLARDA/.test(n0)||/^(ODEME|ONCEKIDONEM|TOPLAM)/.test(n0)){warn.skipped++;continue}
+    let sektor='',tutar=null,tarih='';const txt=[];
     cells.slice(1).forEach((c,i)=>{
       if(!c)return;
       if(isDate(c)&&!tarih)tarih=c;
@@ -430,23 +496,32 @@ function parsePaste(text,donem){
   }
   return{out,warn};
 }
-function doImport(){
-  const txt=$('#inText').value;if(!txt.trim())return toast('Önce satırları yapıştır');
-  const donem=$('#inDonem').value;if(!donem)return toast('Dönemi seç');
-  // öğrenme: dolu satırlar önce kuralları besler
+function runImport(txt,donem){
   const {out,warn}=parsePaste(txt,donem);
-  if(!out.length)return toast('Satır bulunamadı');
+  if(!out.length)return warn.skipped?{n:0,c:{ok:0,maybe:0,unknown:0,user:0},noAmt:0,skipped:warn.skipped}:null;
   for(const t of out)if(t.given)learn(norm(t.islem),t.tur,t.firma,t.sektor);
-  // verilen satırlar sonradan öğrenildi: kalanları yeniden sınıfla
   for(const t of out)if(!t.given){const c=classify(t.islem,t.sektor);Object.assign(t,{tur:c.tur,firma:c.firma,durum:c.durum,oneri:c.oneri})}
   if($('#inReplace').checked)D.tx=D.tx.filter(t=>t.donem!==donem);
   D.tx.push(...out);
-  save();
   const c={ok:0,maybe:0,unknown:0,user:0};out.forEach(t=>c[t.durum]++);
-  U.donem=donem;U.filter='check';
+  return{n:out.length,c,noAmt:warn.noAmt,skipped:warn.skipped};
+}
+function doImport(groups){
+  // groups: [{txt,donem}] ya da boş: metin alanı + seçili dönem
+  if(!Array.isArray(groups)){
+    const txt=$('#inText').value;if(!txt.trim())return toast('Önce satırları yapıştır');
+    const donem=$('#inDonem').value;if(!donem)return toast('Dönemi seç');
+    groups=[{txt,donem}];
+  }
+  const tot={n:0,c:{ok:0,maybe:0,unknown:0,user:0},noAmt:0,skipped:0};let last=null;
+  for(const g of groups){const r=runImport(g.txt,g.donem);if(!r)continue;tot.n+=r.n;tot.noAmt+=r.noAmt;tot.skipped+=r.skipped;for(const k in r.c)tot.c[k]+=r.c[k];last=g.donem}
+  if(!tot.n)return toast('Satır bulunamadı');
+  save();
+  U.donem=groups.length>1?'*':last;U.filter='check';
   $('#inText').value='';
   renderAll();show('islem');
-  toast(`${out.length} işlem: ${c.ok+c.user} tamam, ${c.maybe} tereddüt, ${c.unknown} bilinmiyor`+(warn.noAmt?` · ${warn.noAmt} satırda tutar yok`:''),5500);
+  const c=tot.c;
+  toast(`${tot.n} işlem: ${c.ok+c.user} tamam, ${c.maybe} tereddüt, ${c.unknown} bilinmiyor`+(tot.noAmt?` · ${tot.noAmt} satırda tutar yok`:'')+(tot.skipped?` · ${tot.skipped} satır (ödeme / önceki borç / %5 restoran iadesi) dışarıda bırakıldı`:''),6500);
 }
 
 /* ---------- görünümler ---------- */
@@ -671,6 +746,8 @@ function wire(){
   $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)};
   $('#btnImport').onclick=doImport;
   $('#btnPdf').onclick=()=>$('#pdfFile').click();
+  $('#btnXls').onclick=()=>$('#xlsFile').click();
+  $('#xlsFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importExcel(f)};
   $('#pdfFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importPdf(f)};
   $('#btnPaste').onclick=async()=>{try{$('#inText').value=await navigator.clipboard.readText()}catch(e){toast('Pano okunamadı, alana uzun basıp yapıştır')}};
   $('#liFilter').onclick=e=>{const b=e.target.closest('[data-f]');if(b){U.filter=b.dataset.f;renderList()}};
