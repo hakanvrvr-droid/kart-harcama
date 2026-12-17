@@ -352,40 +352,54 @@ async function pdfLines(file){
   }
   return lines.map(l=>l.p.sort((a,b)=>a.x-b.x).map(i=>i.s));   // her satır = parça listesi
 }
-const RE_DATE=/^(\d{1,2}[./]\d{1,2}[./]\d{2,4})\b/;
-const RE_AMT=/^[-+]?\(?\d{1,3}(?:\.\d{3})*,\d{2}\)?\s*(?:TL|₺)?\s*[-+]?$/;
-const RE_SKIP=/(ÖDEME|ODEME|TOPLAM|ASGARİ|ASGARI|DÖNEM BORCU|DONEM BORCU|DEVİR|DEVIR|SON ÖDEME|LİMİT|LIMIT|FAİZ ORANI|HESAP ÖZETİ|BAKİYE|BAKIYE|PUAN|BONUS)/i;
+const AYN={ocak:1,'şubat':2,mart:3,nisan:4,'mayıs':5,haziran:6,temmuz:7,'ağustos':8,'eylül':9,ekim:10,'kasım':11,'aralık':12};
+const RE_TR=/^(\d{1,2})\s+(Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)\s+(\d{4})\s+(.+?)\s+([+-]?\d{1,3}(?:\.\d{3})*,\d{2})(?=\s|$)(.*)$/i;
+const RE_NUMDATE=/^(\d{1,2}[./]\d{1,2}[./]\d{2,4})\s+(.+?)\s+([+-]?\d{1,3}(?:\.\d{3})*,\d{2})(?=\s|$)(.*)$/;
+const RE_SKIP=/^(ÖDEME|ODEME|ÖNCEKİ DÖNEM|ONCEKI DONEM|TOPLAM)|YURT\s*[İI]Ç[İI]\s*VE\s*YURT\s*D[İI][ŞS][İI]\s*RESTORANLARDA|PUAN|FAİZ|FAIZ/i;
+const RE_CB=/RESTORANLARDA/i;
+const pad2=n=>String(n).padStart(2,'0');
 function pdfToRows(L){
-  const rows=[];let skipped=0;
-  for(const parts of L){
-    const joined=parts.join(' ');
-    // tutar: satırdaki son tutar biçimli parça (varsa son iki parçadan biri puan olabilir -> en sağdaki tutar)
-    let ai=-1;for(let i=parts.length-1;i>=0;i--)if(RE_AMT.test(parts[i])){ai=i;break}
-    const dm=joined.match(RE_DATE);
-    if(dm&&ai>0){
-      let tarih=dm[1];let mid=parts.slice(0,ai);
-      if(RE_DATE.test(mid[0]||''))mid=mid.slice(1);
-      let desc=mid.join(' ').replace(RE_DATE,'').trim();
-      let a=parts[ai];let neg=/^-|-$|^\(/.test(a.trim())||/İADE|IADE/i.test(desc)&&false;
-      let tutar=parseNum(a.replace(/[-+()]/g,''));
-      if(neg)tutar=-tutar;
-      if(!desc||RE_SKIP.test(desc)&&!/TAKSİT|TAKSIT/i.test(desc)){skipped++;continue}
-      rows.push({tarih,desc,tutar});
-    }else if(rows.length&&!dm&&parts.length<=2&&!RE_AMT.test(parts[parts.length-1])&&/TL'?\s*lik|taksid/i.test(joined)){
-      rows[rows.length-1].desc+=' '+joined;   // taksit bilgisi alt satırdaysa ekle
-    }
+  const rows=[];let skipped=0,cashback=0;
+  const text=L.map(p=>p.join(' ').replace(/YAPI ve KREDİ BANKASI A\.Ş\.[\s\S]*?Düzenlenme Tarihi:\s*[\d.]+/i,' ').replace(/\bTemassız İşlem\b/g,' ').replace(/\s+/g,' ').trim());
+  for(const line of text){
+    if(!line)continue;
+    let m=line.match(RE_TR),tarih,desc,amt;
+    if(m){tarih=`${pad2(m[1])}.${pad2(AYN[m[2].toLocaleLowerCase('tr')])}.${m[3]}`;desc=m[4];amt=m[5]}
+    else if((m=line.match(RE_NUMDATE))){tarih=m[1];desc=m[2];amt=m[3]}
+    else if(rows.length&&/TL['’]?\s*lik\s+(işlemin|iadenin|islemin)/i.test(line)){
+      rows[rows.length-1].desc+=' '+line.replace(/(\d+)\s*\/\s*(\d+)\s*taksid/i,'$1/$2 taksid');continue;
+    }else continue;
+    let v=parseNum(amt.replace(/^[+-]/,''));
+    const credit=amt[0]==='+';
+    if(RE_CB.test(desc)){cashback+=v;skipped++;continue}
+    if(RE_SKIP.test(desc.trim())){skipped++;continue}
+    if(credit||amt[0]==='-')v=-v;
+    rows.push({tarih,desc:desc.trim(),tutar:v});
   }
-  return{rows,skipped};
+  const all=text.join('\n');
+  const tot=all.match(/Dönem\s*İçi\s*Harcamalar\s*:\s*([\d.]+,\d{2})/i);
+  const sp=all.match(/Son\s*Ödeme\s*Tarihi\s*:\s*\d{1,2}\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)\s+(\d{4})/);
+  let donem=null;if(sp&&AYN[sp[1].toLocaleLowerCase('tr')])donem=`${sp[2]}-${pad2(AYN[sp[1].toLocaleLowerCase('tr')])}`;
+  return{rows,skipped,cashback,stmtTotal:tot?parseNum(tot[1]):null,donem};
 }
 async function importPdf(file){
   const m=$('#pdfMsg');m.textContent='PDF okunuyor…';
   try{
     const L=await pdfLines(file);
-    const {rows,skipped}=pdfToRows(L);
+    const r=pdfToRows(L);const {rows}=r;
     if(!rows.length){m.textContent='PDF\'te işlem satırı bulunamadı. PDF resim (taranmış) olabilir veya biçimi tanınmadı; PDF\'i bana gönder, ayarlayayım.';window.__lastLines=L;return}
-    $('#inText').value=rows.map(r=>[r.desc,'',String(r.tutar).replace('.',','),r.tarih].join('\t')).join('\n');
-    m.textContent=`${rows.length} işlem okundu`+(skipped?` (${skipped} satır ödeme/toplam diye atlandı)`:'')+'.';
+    if(r.donem)$('#inDonem').value=r.donem;
+    $('#inText').value=rows.map(x=>[x.desc,'',String(x.tutar).replace('.',','),x.tarih].join('\t')).join('\n');
+    const sum=rows.reduce((a,x)=>a+x.tutar,0);
+    let msg=`${rows.length} işlem okundu, toplam ${fmt(sum)} ₺`;
+    if(r.stmtTotal!==null){
+      const diff=Math.round((sum-r.cashback-r.stmtTotal)*100)/100;
+      msg+=` · ekstre dönem içi harcama ${fmt(r.stmtTotal)} ₺`+(diff===0?' ✓ tutuyor':` · FARK ${fmt(diff)} ₺, eksik/fazla satır olabilir`);
+    }
+    if(r.cashback)msg+=` · ${fmt(r.cashback)} ₺ restoran indirimi (%5 iade) toplam dışında bırakıldı`;
+    m.textContent=msg;
     doImport();
+    toast(msg,7000);
   }catch(e){m.textContent='PDF okunamadı: '+e.message}
 }
 
