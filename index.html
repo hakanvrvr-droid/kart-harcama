@@ -101,7 +101,7 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
   <div class="card">
     <h2>Nasıl yüklenir?</h2>
     <ol class="help">
-      <li><b>PDF ile:</b> WhatsApp'taki PDF'e dokun, Paylaş/Farklı kaydet ile telefona kaydet. Burada "PDF ekstre seç" > dosyayı seç. İşlemler yukarıdaki alana dökülür, kontrol edip "Çözümle ve doldur"a bas.</li>
+      <li><b>PDF ile:</b> WhatsApp'taki PDF'e dokun, Paylaş/Farklı kaydet ile telefona kaydet. Burada dönemi seç, "PDF ekstre seç" > dosyayı seç. Satırlar PDF'ten otomatik okunur, Tür/Firma doldurulur ve İşlemler sekmesi açılır.</li>
       <li><b>Excel ile:</b> Bankanın ekstresini Excel'de aç. <b>İşlemler, Sektör, Tutar</b> (varsa Tarih) sütunlarını satırlarıyla seç ve kopyala. Başlık satırı olsa da olur.</li>
       <li>Bu sayfadaki alana yapıştır (ya da "Panodan yapıştır"). Dönemi seç.</li>
       <li><b>Çözümle ve doldur</b>'a bas. Uygulama Tür ve Firma'yı daha önce öğrendiklerinden doldurur.</li>
@@ -384,7 +384,8 @@ async function importPdf(file){
     const {rows,skipped}=pdfToRows(L);
     if(!rows.length){m.textContent='PDF\'te işlem satırı bulunamadı. PDF resim (taranmış) olabilir veya biçimi tanınmadı; PDF\'i bana gönder, ayarlayayım.';window.__lastLines=L;return}
     $('#inText').value=rows.map(r=>[r.desc,'',String(r.tutar).replace('.',','),r.tarih].join('\t')).join('\n');
-    m.textContent=`${rows.length} işlem okundu`+(skipped?` (${skipped} satır ödeme/toplam diye atlandı)`:'')+'. Aşağıdan kontrol edip "Çözümle ve doldur"a bas.';
+    m.textContent=`${rows.length} işlem okundu`+(skipped?` (${skipped} satır ödeme/toplam diye atlandı)`:'')+'.';
+    doImport();
   }catch(e){m.textContent='PDF okunamadı: '+e.message}
 }
 
