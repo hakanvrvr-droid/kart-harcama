@@ -65,6 +65,8 @@ table.xl tr.gt td{background:var(--hdr);color:var(--hdr-text);font-weight:700}
 table.xl tr.grp td{font-weight:700;cursor:pointer}
 table.xl tr.sub td{font-weight:700;border-top:2px solid var(--line)}
 table.xl td.ind{padding-left:26px}
+table.xl td.ind2{padding-left:44px;font-size:13px}
+table.xl tr.det td{background:var(--bg)}
 .bar{position:relative}
 .bar i{position:absolute;left:0;top:0;bottom:0;opacity:.22;z-index:0}
 .bar b{position:relative;z-index:1;font-weight:400}
@@ -278,7 +280,7 @@ const isDate=c=>/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(c.trim());
 /* ---------- veri ---------- */
 const LS='kh_v1', LSG='kh_gh';
 let D={tx:[],rules:{},turler:[],updated:0,dirty:false};
-let U={donem:'*',filter:'check',q:'',turSel:new Set(),open:null,blob:null};
+let U={openF:new Set(),donem:'*',filter:'check',q:'',turSel:new Set(),open:null,blob:null};
 let G=JSON.parse(localStorage.getItem(LSG)||'{}');
 
 function learn(key,tur,firma,sektor,replace){
@@ -360,6 +362,8 @@ const RE_NUMDATE=/^(\d{1,2}[./]\d{1,2}[./]\d{2,4})\s+(.+?)\s+([+-]?\d{1,3}(?:\.\
 const RE_SKIP=/^(ÖDEME|ODEME|ÖNCEKİ DÖNEM|ONCEKI DONEM|TOPLAM)|YURT\s*[İI]Ç[İI]\s*VE\s*YURT\s*D[İI][ŞS][İI]\s*RESTORANLARDA|PUAN|FAİZ|FAIZ/i;
 const RE_CB=/RESTORANLARDA/i;
 const pad2=n=>String(n).padStart(2,'0');
+function fmtDate(t){const m=String(t||'').match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);if(!m)return '';const y=m[3].length===2?'20'+m[3]:m[3];return `${pad2(m[1])}.${pad2(m[2])}.${y}`}
+const dateKey=t=>{const d=fmtDate(t);return d?d.slice(6)+d.slice(3,5)+d.slice(0,2):''};
 function pdfToRows(L){
   const rows=[];let skipped=0,cashback=0;
   const text=L.map(p=>p.join(' ').replace(/YAPI ve KREDİ BANKASI A\.Ş\.[\s\S]*?Düzenlenme Tarihi:\s*[\d.]+/i,' ').replace(/\bTemassız İşlem\b/g,' ').replace(/\s+/g,' ').trim());
@@ -498,7 +502,7 @@ function parsePaste(text,donem){
     if(tutar!==null&&tutar<0&&/(ODEME|BANKACILIGI|HAVALE|EFT|VIRMAN|MOBIL|NAKITYATIRMA|TAHSILAT)/.test(n0)){warn.skipped++;continue}
     if(tutar!==null&&iade&&tutar>0)tutar=-tutar;
     if(tutar===null)warn.noAmt++;
-    const t={id:uid(),donem,tarih,islem,sektor,tutar:tutar??0,tutarYok:tutar===null,taksit:tk?tk[0].replace(/\s*taksid.*/i,''):'',iade};
+    const t={id:uid(),donem,tarih:fmtDate(tarih)||tarih,islem,sektor,tutar:tutar??0,tutarYok:tutar===null,taksit:tk?tk[0].replace(/\s*taksid.*/i,''):'',iade};
     if(txt.length>=2){t.tur=txt[0];t.firma=txt[1];t.durum='user';t.given=true}
     else{const c=classify(islem,sektor);Object.assign(t,{tur:c.tur,firma:c.firma,durum:c.durum,oneri:c.oneri})}
     out.push(t);
@@ -526,7 +530,7 @@ function doImport(groups){
   for(const g of groups){const r=runImport(g.txt,g.donem);if(!r)continue;tot.n+=r.n;tot.noAmt+=r.noAmt;tot.skipped+=r.skipped;for(const k in r.c)tot.c[k]+=r.c[k];last=g.donem}
   if(!tot.n)return toast('Satır bulunamadı');
   save();
-  U.donem=groups.length>1?'*':last;U.filter='check';
+  U.donem=groups.length>1?'*':last;U.filter='check';U.open=null;U.openF=new Set();U.turSel.clear();
   $('#inText').value='';
   renderAll();show('islem');
   const c=tot.c;
@@ -555,7 +559,7 @@ function renderList(){
   const lbl={ok:'Emin',maybe:'⚠ Tereddüt',unknown:'? Bilinmiyor',user:'✓ Onaylı'};
   $('#liList').innerHTML=list.map(t=>`<div class="tx ${t.durum}" data-id="${t.id}">
     <div class="m"><div class="f">${esc(t.firma||'(firma yok)')}</div><div class="i">${esc(t.islem)}</div>
-    <div class="t"><span class="dot" style="background:${turColor(t.tur)}"></span>${esc(t.tur||'(tür yok)')}<span class="badge ${t.durum}">${lbl[t.durum]}</span>${t.oneri&&needs(t)?`<span class="muted">${esc(t.oneri)}</span>`:''}${t.taksit?`<span class="badge">${esc(t.taksit)}</span>`:''}${t.iade?'<span class="badge">İade</span>':''}</div></div>
+    <div class="t"><span class="dot" style="background:${turColor(t.tur)}"></span>${esc(t.tur||'(tür yok)')}${fmtDate(t.tarih)?`<span class="muted">📅 ${fmtDate(t.tarih)}</span>`:''}<span class="badge ${t.durum}">${lbl[t.durum]}</span>${t.oneri&&needs(t)?`<span class="muted">${esc(t.oneri)}</span>`:''}${t.taksit?`<span class="badge">${esc(t.taksit)}</span>`:''}${t.iade?'<span class="badge">İade</span>':''}</div></div>
     <div class="a">${t.tutarYok&&!t.tutar?'<span class="muted">tutar?</span>':fmt(t.tutar)}</div></div>`).join('')||`<div class="card muted">${U.filter==='check'?'Kontrol gerektiren işlem yok 🎉':'Kayıt yok. "Yükle" sekmesinden ekstre ekle.'}</div>`;
 }
 
@@ -563,8 +567,8 @@ function pivotData(){
   const m=new Map();
   for(const t of inScope()){
     const tur=t.tur||'(Tür yok)';if(U.turSel.size&&!U.turSel.has(tur))continue;
-    const g=m.get(tur)||{tur,total:0,f:new Map()};g.total+=t.tutar;
-    const fn=t.firma||'(Firma yok)';g.f.set(fn,(g.f.get(fn)||0)+t.tutar);m.set(tur,g);
+    const g=m.get(tur)||{tur,total:0,f:new Map(),it:new Map()};g.total+=t.tutar;
+    const fn=t.firma||'(Firma yok)';g.f.set(fn,(g.f.get(fn)||0)+t.tutar);(g.it.get(fn)||g.it.set(fn,[]).get(fn)).push(t);m.set(tur,g);
   }
   return[...m.values()].sort((a,b)=>b.total-a.total).map(g=>({...g,f:[...g.f].sort((a,b)=>b[1]-a[1])}));
 }
@@ -583,7 +587,11 @@ function renderPivot(){
   for(const g of P){
     const o=U.open.has(g.tur);
     h+=`<tr class="grp" data-g="${esc(g.tur)}"><td><span class="dot" style="background:${turColor(g.tur)};margin-right:6px"></span>${o?'⊖':'⊕'} ${esc(g.tur)}</td><td class="r">${o?'':fmt(g.total)}</td></tr>`;
-    if(o){h+=g.f.map(([f,v])=>`<tr><td class="ind">${esc(f)}</td><td class="r">${fmt(v)}</td></tr>`).join('')+`<tr class="sub"><td>Toplam ${esc(g.tur)}</td><td class="r">${fmt(g.total)}</td></tr>`}
+    if(o){h+=g.f.map(([f,v])=>{
+      const k=g.tur+'|'+f,op=U.openF.has(k);
+      let r=`<tr class="frm" data-ff="${esc(k)}" style="cursor:pointer"><td class="ind">${op?'▾':'▸'} ${esc(f)}</td><td class="r">${fmt(v)}</td></tr>`;
+      if(op)r+=(g.it.get(f)||[]).slice().sort((a,b)=>dateKey(b.tarih).localeCompare(dateKey(a.tarih))).map(t=>`<tr class="det"><td class="ind2"><b>${fmtDate(t.tarih)||'tarih yok'}</b><br><span class="muted">${esc(cleanRaw(t.islem).slice(0,42))}${t.taksit?' · '+esc(t.taksit):''}</span></td><td class="r">${fmt(t.tutar)}</td></tr>`).join('');
+      return r}).join('')+`<tr class="sub"><td>Toplam ${esc(g.tur)}</td><td class="r">${fmt(g.total)}</td></tr>`}
   }
   $('#pv2').innerHTML=h+`<tr class="gt"><td>Genel Toplam</td><td class="r">${fmt(gt)}</td></tr></tbody>`;
 }
@@ -721,7 +729,7 @@ async function ghPull(silent){
     const j=await ghGet();
     if(!j){setSync();if(!silent)$('#ghMsg').textContent='Dosya henüz yok; "GitHub\'a gönder" ile oluştur.';return}
     D=Object.assign(D,{tx:j.tx||[],rules:j.rules||{},turler:j.turler||[],updated:j.updated||0,dirty:false});
-    localStorage.setItem(LS,JSON.stringify(D));renderAll();setSync();
+    localStorage.setItem(LS,JSON.stringify(D));U.open=null;renderAll();setSync();
     if(!silent)toast('GitHub\'dan çekildi');$('#ghMsg').textContent='Son çekme: '+new Date().toLocaleTimeString('tr-TR');
   }catch(e){setSync('⚠ hata');$('#ghMsg').textContent='Hata: '+e.message;if(!silent)toast(e.message)}
 }
@@ -770,7 +778,7 @@ function wire(){
   };
   for(const id of ['#liDonem','#ozDonem','#shDonem'])$(id).onchange=e=>{U.donem=e.target.value;U.turSel.clear();U.open=null;renderAll()};
   for(const id of ['#ozTur','#shTur'])$(id).onclick=e=>{const b=e.target.closest('[data-tur]');if(!b)return;const v=b.dataset.tur;if(v==='*')U.turSel.clear();else U.turSel.has(v)?U.turSel.delete(v):U.turSel.add(v);U.open=null;renderAll()};
-  $('#pv2').onclick=e=>{const r=e.target.closest('[data-g]');if(!r)return;const g=r.dataset.g;U.open.has(g)?U.open.delete(g):U.open.add(g);renderPivot()};
+  $('#pv2').onclick=e=>{const ff=e.target.closest('[data-ff]');if(ff){const k=ff.dataset.ff;U.openF.has(k)?U.openF.delete(k):U.openF.add(k);renderPivot();return}const r=e.target.closest('[data-g]');if(!r)return;const g=r.dataset.g;U.open.has(g)?U.open.delete(g):U.open.add(g);renderPivot()};
   $('#btnOpen').onclick=()=>{U.open=new Set(pivotData().map(g=>g.tur));renderPivot()};
   $('#btnClose').onclick=()=>{U.open=new Set();renderPivot()};
   $('#shDetay').onchange=renderShare;
