@@ -70,6 +70,14 @@ table.xl tr.gt td{background:var(--hdr);color:var(--hdr-text);font-weight:700}
 table.xl tr.grp td{font-weight:700;cursor:pointer}
 table.xl tr.sub td{font-weight:700;border-top:2px solid var(--line)}
 table.xl td.ind{padding-left:26px}
+table.pvf{min-width:100%;font-size:13px}
+table.pvf th,table.pvf td{white-space:nowrap}
+table.pvf td:first-child,table.pvf th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);font-weight:600}
+table.pvf th:first-child{background:var(--hdr)}
+table.pvf tr.gt td:first-child{background:var(--hdr)}
+table.pvf td.c{cursor:pointer}
+table.pvf td.sel{outline:2px solid var(--blue);outline-offset:-2px}
+#fcv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 table.xl td.ind2{padding-left:44px;font-size:13px}
 table.xl tr.det td{background:var(--bg)}
 .bar{position:relative}
@@ -136,6 +144,27 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
   <div class="card" style="padding:0;overflow:hidden"><table class="xl" id="pv2"></table></div>
 </section>
 
+<section id="t-fatura" class="tab">
+  <div class="card">
+    <h2>Banka otomatik ödemeleri</h2>
+    <p class="muted" style="margin:0 0 8px">Bankadan indirdiğin hesap hareketleri Excel'ini (.xls/.xlsx) seç. Fatura ödemeleri bulunur, Tür / Yıl / Ay eklenir, havale-maaş gibi diğer hareketler alınmaz.</p>
+    <div class="row"><button class="btn" id="fBtnXls">📊 Excel seç</button><select id="fYil"></select></div>
+    <input type="file" id="fXls" accept=".xls,.xlsx,.csv" style="display:none">
+    <p class="muted" id="fMsg"></p>
+  </div>
+  <div id="fCheck"></div>
+  <div class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="xl pvf" id="fPv"></table></div></div>
+  <div id="fDet"></div>
+  <canvas id="fcv" width="10" height="10" style="margin-top:4px"></canvas>
+  <div class="row" style="margin-top:12px">
+    <button class="btn wa" id="fWa">📲 WhatsApp'a gönder (resim)</button>
+    <button class="btn sec" id="fWaText">Metin olarak gönder</button>
+    <button class="btn sec" id="fDl">Resmi indir</button>
+    <button class="btn sec" id="fXlsOut">Excel indir (Tür/Yıl/Ay ekli)</button>
+  </div>
+  <p class="muted">"WhatsApp'a gönder"e basınca paylaşım menüsü açılır; WhatsApp'ı seçince kişi listen gelir.</p>
+</section>
+
 <section id="t-paylas" class="tab">
   <div class="card">
     <div class="row"><select id="shDonem"></select></div>
@@ -176,6 +205,7 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
   <button data-t="yukle" class="on"><span>⬆️</span>Yükle</button>
   <button data-t="islem"><span>🧾</span>İşlemler</button>
   <button data-t="ozet"><span>📊</span>Özet</button>
+  <button data-t="fatura"><span>⚡</span>Faturalar</button>
   <button data-t="paylas"><span>📲</span>Paylaş</button>
   <button data-t="ayar"><span>⚙️</span>Ayarlar</button>
 </nav>
@@ -284,7 +314,7 @@ const isDate=c=>/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(c.trim());
 
 /* ---------- veri ---------- */
 const LS='kh_v1', LSG='kh_gh';
-let D={tx:[],rules:{},turler:[],updated:0,dirty:false};
+let D={tx:[],rules:{},turler:[],fat:[],frules:{},updated:0,dirty:false};
 let U={openF:new Set(),donem:'*',filter:'check',q:'',turSel:new Set(),open:null,blob:null};
 let G=JSON.parse(localStorage.getItem(LSG)||'{}');
 
@@ -302,6 +332,8 @@ function seedRules(){
 function load(){
   try{const j=JSON.parse(localStorage.getItem(LS));if(j&&j.rules)D=Object.assign(D,j)}catch(e){}
   if(!Object.keys(D.rules).length)seedRules();
+  if(!D.fat)D.fat=[];
+  if(!D.frules||!Object.keys(D.frules).length)D.frules={...FSEED};
 }
 let pushT;
 function save(){
@@ -719,6 +751,187 @@ function openEdit(id){
 }
 function closeModal(){$('#modal').classList.remove('on')}
 
+
+/* ---------- Banka otomatik ödemeler (faturalar) ---------- */
+const FSEED={'2153055400':'Elektrik - Beşiktaş','34441117':'Su','500201751903':'Doğalgaz','5302402926':'Cep - Özgenil','5308148140':'Cep - Özlem','5382840082':'Cep - Berke','7033619710':'İnternet - Beşiktaş','7038536870':'İnternet - İzmir','7559633400':'Elektrik - Apartman','9770990400':'Elektrik - Apartman'};
+const FKW=/(TURKCELL|VODAFONE|TURKTELEKOM|TTNET|SUPERONLINE|TURKNET|IGDAS|BASKENTGAZ|ISKI|ASKI|CKBOGAZICI|ENERJISA|BEDAS|AYEDAS|ELEKTRIK|DOGALGAZ|FATURA|AIDAT)/;
+const FHINT=[[/TURKCELL|VODAFONE|TURKTELEKOM/,'Cep - '],[/TTNET|SUPERONLINE|TURKNET|ADSL/,'İnternet - '],[/IGDAS|BASKENTGAZ|DOGALGAZ/,'Doğalgaz'],[/ISKI|ASKI/,'Su'],[/CKBOGAZICI|ENERJISA|BEDAS|AYEDAS|ELEKTRIK/,'Elektrik - ']];
+let FS={yil:'*',sel:null,blob:null};
+function classifyFat(a){
+  const n=norm(a);const m=String(a).match(/^\s*(\d{6,})\b/);const no=m?m[1]:'';
+  if(no&&D.frules[no])return{no,tur:D.frules[no],durum:'ok'};
+  if(/NOLU|HESABINA|HESABINDAN|VADELI|HAVALE|EFT|MAAS|FAIZ|^INT\d/.test(n))return null;
+  if(FKW.test(n)){let h='';for(const [re,v] of FHINT)if(re.test(n)){h=v;break}return{no,tur:'',hint:h,durum:'unknown'}}
+  return null;
+}
+async function importFatura(file){
+  const m=$('#fMsg');m.textContent='Excel okunuyor…';
+  try{
+    if(!window.XLSX)await loadScript('./xlsx.full.min.js');
+    const buf=await file.arrayBuffer();
+    const wb=XLSX.read(buf,{type:'array',cellDates:true});
+    let rows=null,hi=-1,map={};
+    for(const nme of wb.SheetNames){
+      const r=XLSX.utils.sheet_to_json(wb.Sheets[nme],{header:1,raw:true,defval:''});
+      for(let i=0;i<Math.min(r.length,80);i++){
+        const mm={};r[i].forEach((c,j)=>{const k=norm(String(c));
+          if(k==='TARIH')mm.tarih=j;else if(k==='SAAT')mm.saat=j;else if(k==='ISLEM')mm.islem=j;else if(k==='KANAL')mm.kanal=j;
+          else if(k==='REFERANSNO'||k==='REFERANS')mm.ref=j;else if(k==='ACIKLAMA')mm.acik=j;else if(k==='ISLEMTUTARI'||k==='TUTAR')mm.tutar=j;
+          else if(k==='BAKIYE')mm.bakiye=j;else if(k==='DOVIZCINSI')mm.doviz=j;else if(k==='TUR')mm.tur=j;});
+        if(mm.acik!==undefined&&mm.tutar!==undefined&&mm.tarih!==undefined){rows=r;hi=i;map=mm;break}
+      }
+      if(rows)break;
+    }
+    if(!rows){m.textContent='Başlık satırı bulunamadı (Tarih, Açıklama, İşlem Tutarı sütunları gerekli).';return}
+    const num=v=>typeof v==='number'?v:(parseNum(String(v))??0);
+    const have=new Set(D.fat.map(x=>x.ref));
+    let add=0,dup=0,other=0,unk=0,given=0;
+    for(let i=hi+1;i<rows.length;i++){
+      const r=rows[i];if(!r||!r.some(c=>String(c).trim()))continue;
+      const g=k=>map[k]!==undefined?r[map[k]]:'';
+      const aciklama=cellStr(g('acik')).replace(/\s+/g,' ');const tarih=fmtDate(cellStr(g('tarih')));
+      if(!aciklama||!tarih)continue;
+      const tutar=num(g('tutar'));
+      const tur0=cellStr(g('tur'));
+      const c=tur0?{no:(aciklama.match(/^\s*(\d{6,})\b/)||[])[1]||'',tur:tur0,durum:'user'}:(tutar<0?classifyFat(aciklama):null);
+      if(!c){other++;continue}
+      const ref=cellStr(g('ref'))||`${tarih}|${aciklama}|${tutar}`;
+      const ex=D.fat.find(x=>x.ref===ref);
+      if(ex){dup++;if(!ex.tur&&c.tur){ex.tur=c.tur;ex.durum=c.durum}continue}
+      if(c.durum==='user'&&c.no&&!D.frules[c.no])D.frules[c.no]=c.tur;
+      D.fat.push({id:uid(),ref,tarih,saat:cellStr(g('saat')),islem:cellStr(g('islem')),kanal:cellStr(g('kanal')),aciklama,tutar,bakiye:g('bakiye')===''?'':num(g('bakiye')),doviz:cellStr(g('doviz'))||'TL',no:c.no||'',tur:c.tur||'',hint:c.hint||'',durum:c.durum,yil:+tarih.slice(6),ay:+tarih.slice(3,5)});
+      add++;if(c.durum==='unknown')unk++;if(c.durum==='user')given++;
+    }
+    save();FS.sel=null;renderFat();
+    m.textContent=`${add} fatura ödemesi eklendi`+(dup?` · ${dup} zaten kayıtlıydı`:'')+(other?` · ${other} hareket (havale, maaş vb.) fatura olmadığı için alınmadı`:'')+(unk?` · ${unk} ödemenin türü bilinmiyor, aşağıdan seç`:'')+'.';
+    toast(m.textContent,6000);
+  }catch(e){m.textContent='Excel okunamadı: '+e.message}
+}
+const fatList=()=>D.fat.filter(x=>FS.yil==='*'||String(x.yil)===FS.yil);
+const monKey=x=>`${x.yil}-${pad2(x.ay)}`;
+function pivotFat(){
+  const L=fatList();const keys=[...new Set(L.map(monKey))].sort();
+  const multi=new Set(keys.map(k=>k.slice(0,4))).size>1;
+  const lab=k=>AY[+k.slice(5)-1]+(multi?' '+k.slice(0,4):'');
+  const rm=new Map();
+  for(const x of L){const t=x.tur||'❓ Tür atanmadı';const r=rm.get(t)||{tur:t,v:{},tot:0};r.v[monKey(x)]=(r.v[monKey(x)]||0)+x.tutar;r.tot+=x.tutar;rm.set(t,r)}
+  const rows=[...rm.values()].sort((a,b)=>a.tur.localeCompare(b.tur,'tr'));
+  const col={};keys.forEach(k=>col[k]=rows.reduce((s,r)=>s+(r.v[k]||0),0));
+  const gt=rows.reduce((s,r)=>s+r.tot,0);
+  return{keys,lab,rows,col,gt,L};
+}
+const nf=v=>v===undefined||Math.abs(v)<0.005?'':fmt(v);
+function renderFat(){
+  const ys=[...new Set(D.fat.map(x=>String(x.yil)))].sort().reverse();
+  $('#fYil').innerHTML='<option value="*">Tüm yıllar</option>'+ys.map(y=>`<option value="${y}">${y}</option>`).join('');
+  if(FS.yil!=='*'&&!ys.includes(FS.yil))FS.yil='*';
+  $('#fYil').value=FS.yil;
+  const unk=D.fat.filter(x=>!x.tur);
+  $('#fCheck').innerHTML=unk.length?`<div class="card" style="background:var(--unk-bg);border-left:5px solid var(--unk-bar)"><h2>Tür seçilmeli (${unk.length})</h2>`+unk.map(x=>`<div class="tx unknown" data-fid="${x.id}" style="margin-bottom:6px"><div class="m"><div class="f">${esc(x.aciklama)}</div><div class="t">📅 ${fmtDateGun(x.tarih)}${x.hint?` <span class="muted">öneri: ${esc(x.hint)}…</span>`:''}</div></div><div class="a">${fmt(x.tutar)}</div></div>`).join('')+'</div>':'';
+  const P=pivotFat();
+  if(!P.rows.length){$('#fPv').innerHTML='<tbody><tr><td class="muted" style="font-weight:400">Henüz veri yok. "Excel seç" ile hesap hareketlerini yükle.</td></tr></tbody>';$('#fDet').innerHTML='';const c=$('#fcv');c.width=10;c.height=10;FS.blob=null;return}
+  const sel=FS.sel;
+  let h=`<thead><tr><th>Toplam İşlem Tutarı</th><th colspan="${P.keys.length+1}">Sütun Etiketleri ▾</th></tr><tr><th>Satır Etiketleri ↑</th>${P.keys.map(k=>`<th class="r">${P.lab(k)}</th>`).join('')}<th class="r">Genel Toplam</th></tr></thead><tbody>`;
+  for(const r of P.rows){
+    h+=`<tr><td>${esc(r.tur)}</td>`+P.keys.map(k=>`<td class="r c ${sel&&sel.tur===r.tur&&sel.key===k?'sel':''}" data-ft="${esc(r.tur)}" data-fk="${k}">${nf(r.v[k])}</td>`).join('')+`<td class="r c" data-ft="${esc(r.tur)}" data-fk="*"><b>${fmt(r.tot)}</b></td></tr>`;
+  }
+  h+=`<tr class="gt"><td>Genel Toplam</td>${P.keys.map(k=>`<td class="r c" data-ft="*" data-fk="${k}">${fmt(P.col[k])}</td>`).join('')}<td class="r">${fmt(P.gt)}</td></tr></tbody>`;
+  $('#fPv').innerHTML=h;
+  // detay
+  if(sel){
+    const items=P.L.filter(x=>(sel.tur==='*'||(x.tur||'❓ Tür atanmadı')===sel.tur)&&(sel.key==='*'||monKey(x)===sel.key)).sort((a,b)=>dateKey(b.tarih).localeCompare(dateKey(a.tarih)));
+    const tot=items.reduce((s,x)=>s+x.tutar,0);
+    $('#fDet').innerHTML=`<div class="card"><h2>${sel.tur==='*'?'Tüm türler':esc(sel.tur)} · ${sel.key==='*'?'tüm aylar':P.lab(sel.key)}</h2>`+items.map(x=>`<div class="tx ${x.durum==='unknown'||!x.tur?'unknown':x.durum==='user'?'user':''}" data-fid="${x.id}" style="margin-bottom:6px"><div class="m"><div class="f">${fmtDateGun(x.tarih)}</div><div class="i">${esc(x.aciklama)}</div><div class="t"><span class="muted">${esc(x.tur||'tür yok')} · ${x.yil}/${x.ay}</span></div></div><div class="a">${fmt(x.tutar)}</div></div>`).join('')+`<div style="text-align:right;font-weight:700;margin-top:6px">Toplam ${fmt(tot)}</div></div>`;
+  }else $('#fDet').innerHTML='<p class="muted" style="margin:6px 2px">Detay için tablodaki bir tutara dokun.</p>';
+  drawFatImage(P);
+}
+function drawFatImage(P){
+  const cv=$('#fcv'),ctx=cv.getContext('2d');
+  const FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  const pad=36,labW=380,cW=P.keys.length>8?128:152,tW=176,rowH=54;
+  const W=pad*2+labW+P.keys.length*cW+tW;
+  const H=pad+86+rowH*2+P.rows.length*rowH+rowH+pad;
+  cv.width=W;cv.height=H;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.textAlign='left';ctx.fillStyle='#191919';ctx.font=`700 36px ${FONT}`;ctx.fillText('Banka Otomatik Ödemeleri',pad,pad+30);
+  ctx.fillStyle='#666';ctx.font=`400 24px ${FONT}`;
+  const k0=P.keys[0],k1=P.keys[P.keys.length-1];
+  ctx.fillText(`${P.lab(k0)} – ${P.lab(k1)}${P.keys.some(k=>k.slice(0,4)!==k0.slice(0,4))?'':' '+k0.slice(0,4)}`,pad,pad+66);
+  let y=pad+86;const x0=pad;
+  const band='#c6e5f6',line='#d9dfe5';
+  // başlık 1
+  ctx.fillStyle=band;ctx.fillRect(x0,y,W-pad*2,rowH*2);
+  ctx.fillStyle='#111';ctx.font=`700 24px ${FONT}`;ctx.textAlign='left';ctx.fillText('Toplam İşlem Tutarı',x0+14,y+36);ctx.font=`400 24px ${FONT}`;ctx.fillText('Sütun Etiketleri  ▾',x0+labW+14,y+36);
+  y+=rowH;
+  ctx.font=`700 24px ${FONT}`;ctx.textAlign='left';ctx.fillText('Satır Etiketleri',x0+14,y+36);
+  ctx.textAlign='right';ctx.fillStyle='#111';
+  P.keys.forEach((k,i)=>ctx.fillText(P.lab(k),x0+labW+(i+1)*cW-14,y+36));
+  ctx.fillText('Genel Toplam',W-pad-14,y+36);
+  y+=rowH;
+  P.rows.forEach(r=>{
+    ctx.textAlign='left';ctx.fillStyle='#111';ctx.font=`400 25px ${FONT}`;ctx.fillText(r.tur,x0+14,y+36);
+    ctx.textAlign='right';
+    P.keys.forEach((k,i)=>{const t=nf(r.v[k]);if(t)ctx.fillText(t,x0+labW+(i+1)*cW-14,y+36)});
+    ctx.font=`700 25px ${FONT}`;ctx.fillText(fmt(r.tot),W-pad-14,y+36);
+    ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0,y+rowH);ctx.lineTo(W-pad,y+rowH);ctx.stroke();
+    y+=rowH;
+  });
+  ctx.fillStyle=band;ctx.fillRect(x0,y,W-pad*2,rowH);ctx.fillStyle='#111';ctx.font=`700 25px ${FONT}`;ctx.textAlign='left';ctx.fillText('Genel Toplam',x0+14,y+36);
+  ctx.textAlign='right';P.keys.forEach((k,i)=>ctx.fillText(fmt(P.col[k]),x0+labW+(i+1)*cW-14,y+36));ctx.fillText(fmt(P.gt),W-pad-14,y+36);
+  FS.blob=null;cv.toBlob(b=>FS.blob=b,'image/png');
+}
+function fatText(){
+  const P=pivotFat();
+  return `*Banka Otomatik Ödemeleri*\n`+P.keys.map(k=>`${P.lab(k)}: ${fmt(P.col[k])}`).join('\n')+`\n*Genel Toplam: ${fmt(P.gt)} ₺*`;
+}
+async function shareBlob(blob,text,name){
+  const file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],text:text.replace(/\*/g,''),title:'Harcama'});return}catch(e){if(e.name==='AbortError')return}
+  }
+  dl(blob);toast('Resim indirildi. WhatsApp açılıyor, resmi eklersin.',4000);
+  setTimeout(()=>location.href='https://wa.me/?text='+encodeURIComponent(text),700);
+}
+function openFatEdit(id){
+  const x=D.fat.find(f=>f.id===id);if(!x)return;
+  const turs=[...new Set([...D.fat.map(f=>f.tur),...Object.values(D.frules)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
+  const hint=x.hint?turs.filter(t=>t.startsWith(x.hint.trim())):[];
+  $('#sheet').innerHTML=`<h2 style="margin:0 0 4px;font-size:16px">Ödemenin türü</h2><div class="muted">${fmtDateGun(x.tarih)}<br>${esc(x.aciklama)}<br><b>${fmt(x.tutar)} ₺</b></div>
+  <label>Tür seç${x.tur?` (şu an: ${esc(x.tur)})`:''}</label><div class="chips">${turs.map(t=>`<button class="chip ${t===x.tur?'on':''} ${hint.includes(t)?'':''}" data-ft2="${esc(t)}">${hint.includes(t)?'⭐ ':''}${esc(t)}</button>`).join('')}<button class="chip" data-ft2="+">+ Yeni tür</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn sec" id="fCancel">Vazgeç</button><button class="btn danger" id="fDel">Listeden sil</button></div>`;
+  $('#modal').classList.add('on');
+  $('#sheet').onclick=e=>{
+    const c=e.target.closest('[data-ft2]');
+    if(c){let v=c.dataset.ft2;if(v==='+'){v=(prompt('Yeni tür adı (örn. Cep - Ahmet)')||'').trim();if(!v)return}
+      x.tur=v;x.durum='user';x.hint='';
+      let n=0;if(x.no){D.frules[x.no]=v;for(const f of D.fat)if(f.id!==x.id&&f.no===x.no&&f.durum!=='user'){f.tur=v;f.durum='ok';n++}}
+      save();closeModal();renderFat();toast(n?`Kaydedildi, aynı abone numaralı ${n} ödeme de güncellendi`:'Kaydedildi');return}
+    if(e.target.id==='fCancel')closeModal();
+    if(e.target.id==='fDel'){D.fat=D.fat.filter(f=>f.id!==x.id);save();closeModal();FS.sel=null;renderFat()}
+  };
+}
+async function exportFatXlsx(){
+  if(!D.fat.length)return toast('Önce veri yükle');
+  if(!window.XLSX)await loadScript('./xlsx.full.min.js');
+  const L=fatList().slice().sort((a,b)=>dateKey(b.tarih).localeCompare(dateKey(a.tarih)));
+  const aoa=[['Tarih','Saat','İşlem','Kanal','Referans No','Açıklama','İşlem Tutarı','Bakiye','Döviz Cinsi','Tür','Yıl','Ay'],...L.map(x=>[x.tarih.replace(/\./g,'/'),x.saat,x.islem,x.kanal,x.ref,x.aciklama,x.tutar,x.bakiye,x.doviz,x.tur,x.yil,x.ay])];
+  const ws=XLSX.utils.aoa_to_sheet(aoa);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Hesap Hareketleri');
+  const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));a.download='otomatik-odemeler.xlsx';document.body.appendChild(a);a.click();a.remove();
+}
+function wireFat(){
+  $('#fBtnXls').onclick=()=>$('#fXls').click();
+  $('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFatura(f)};
+  $('#fYil').onchange=e=>{FS.yil=e.target.value;FS.sel=null;renderFat()};
+  $('#fPv').onclick=e=>{const c=e.target.closest('[data-ft]');if(!c)return;const s={tur:c.dataset.ft,key:c.dataset.fk};FS.sel=FS.sel&&FS.sel.tur===s.tur&&FS.sel.key===s.key?null:s;renderFat();if(FS.sel)$('#fDet').scrollIntoView({behavior:'smooth',block:'nearest'})};
+  const open=e=>{const r=e.target.closest('[data-fid]');if(r)openFatEdit(r.dataset.fid)};
+  $('#fCheck').onclick=open;$('#fDet').onclick=open;
+  $('#fWa').onclick=async()=>{const P=pivotFat();if(!P.rows.length)return toast('Önce veri yükle');drawFatImage(P);const b=FS.blob||await new Promise(r=>$('#fcv').toBlob(r,'image/png'));shareBlob(b,fatText(),'otomatik-odemeler.png')};
+  $('#fWaText').onclick=()=>{location.href='https://wa.me/?text='+encodeURIComponent(fatText())};
+  $('#fDl').onclick=async()=>{const P=pivotFat();if(!P.rows.length)return toast('Önce veri yükle');drawFatImage(P);dl(FS.blob||await new Promise(r=>$('#fcv').toBlob(r,'image/png')))};
+  $('#fXlsOut').onclick=exportFatXlsx;
+}
+
 /* ---------- GitHub ---------- */
 const ghOK=()=>G.owner&&G.repo&&G.token;
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(r)};
@@ -742,7 +955,7 @@ async function ghPull(silent){
     setSync('⏳ çekiliyor');
     const j=await ghGet();
     if(!j){setSync();if(!silent)$('#ghMsg').textContent='Dosya henüz yok; "GitHub\'a gönder" ile oluştur.';return}
-    D=Object.assign(D,{tx:j.tx||[],rules:j.rules||{},turler:j.turler||[],updated:j.updated||0,dirty:false});
+    D=Object.assign(D,{tx:j.tx||[],rules:j.rules||{},turler:j.turler||[],fat:j.fat||[],frules:j.frules||{...FSEED},updated:j.updated||0,dirty:false});
     localStorage.setItem(LS,JSON.stringify(D));U.open=null;renderAll();setSync();
     if(!silent)toast('GitHub\'dan çekildi');$('#ghMsg').textContent='Son çekme: '+new Date().toLocaleTimeString('tr-TR');
   }catch(e){setSync('⚠ hata');$('#ghMsg').textContent='Hata: '+e.message;if(!silent)toast(e.message)}
@@ -751,7 +964,7 @@ async function ghPush(silent){
   try{
     setSync('⏳ gönderiliyor');
     if(!G.sha){try{await ghGet()}catch(e){}}
-    const body={message:'Harcamalar güncellendi '+new Date().toISOString().slice(0,16),content:b64e(JSON.stringify({version:1,updated:D.updated,turler:D.turler,rules:D.rules,tx:D.tx},null,1)),branch:G.branch||'main'};
+    const body={message:'Harcamalar güncellendi '+new Date().toISOString().slice(0,16),content:b64e(JSON.stringify({version:1,updated:D.updated,turler:D.turler,rules:D.rules,tx:D.tx,fat:D.fat,frules:D.frules},null,1)),branch:G.branch||'main'};
     if(G.sha)body.sha=G.sha;
     let r=await fetch(ghUrl(),{method:'PUT',headers:{...ghH(),'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(r.status===409||r.status===422){await ghGet();body.sha=G.sha;r=await fetch(ghUrl(),{method:'PUT',headers:{...ghH(),'Content-Type':'application/json'},body:JSON.stringify(body)})}
@@ -769,7 +982,7 @@ function readGhForm(){
 /* ---------- genel ---------- */
 function show(t){$$('.tab').forEach(e=>e.classList.toggle('on',e.id==='t-'+t));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   if(t==='paylas')renderShare();$('main').scrollTop=0}
-function renderAll(){renderList();renderPivot();if($('#t-paylas').classList.contains('on'))renderShare();
+function renderAll(){renderList();renderPivot();renderFat();if($('#t-paylas').classList.contains('on'))renderShare();
   const c={};D.tx.forEach(t=>c[t.durum]=(c[t.durum]||0)+1);
   $('#stat').textContent=`${D.tx.length} işlem · ${Object.keys(D.rules).length} öğrenilmiş işyeri · ${D.turler.length} tür`;}
 
@@ -805,11 +1018,11 @@ function wire(){
     try{const j=await ghGet();if(j){if(confirm('GitHub\'da veri bulundu. Bu cihazdaki veri yerine onu yükleyeyim mi? (İptal: bu cihazdaki veriyi GitHub\'a yaz)'))await ghPull();else await ghPush()}else await ghPush()}catch(e){$('#ghMsg').textContent='Hata: '+e.message;toast(e.message)}};
   $('#ghPull').onclick=()=>{readGhForm();ghPull()};
   $('#ghPush').onclick=()=>{readGhForm();ghPush()};
-  $('#bkOut').onclick=()=>dl2(JSON.stringify({version:1,updated:D.updated,turler:D.turler,rules:D.rules,tx:D.tx}),'harcamalar-yedek.json');
+  $('#bkOut').onclick=()=>dl2(JSON.stringify({version:1,updated:D.updated,turler:D.turler,rules:D.rules,tx:D.tx,fat:D.fat,frules:D.frules}),'harcamalar-yedek.json');
   $('#bkIn').onclick=()=>$('#bkFile').click();
-  $('#bkFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());D=Object.assign(D,{tx:j.tx||[],rules:j.rules||{},turler:j.turler||[]});save();renderAll();toast('Yedek yüklendi')}catch(x){toast('Dosya okunamadı')}};
+  $('#bkFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());D=Object.assign(D,{tx:j.tx||[],rules:j.rules||{},turler:j.turler||[],fat:j.fat||[],frules:j.frules||{...FSEED}});save();renderAll();toast('Yedek yüklendi')}catch(x){toast('Dosya okunamadı')}};
   $('#reSeed').onclick=()=>{seedRules();save();renderAll();toast('Örnek veri eklendi')};
-  $('#wipe').onclick=()=>{if(confirm('Bu cihazdaki tüm işlemler ve öğrenilenler silinsin mi?')&&confirm('Emin misin? (GitHub\'daki dosya silinmez)')){D={tx:[],rules:{},turler:[],updated:0,dirty:false};seedRules();save();renderAll()}};
+  $('#wipe').onclick=()=>{if(confirm('Bu cihazdaki tüm işlemler ve öğrenilenler silinsin mi?')&&confirm('Emin misin? (GitHub\'daki dosya silinmez)')){D={tx:[],rules:{},turler:[],fat:[],frules:{...FSEED},updated:0,dirty:false};seedRules();save();renderAll()}};
 }
 function dl2(txt,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;a.click()}
 
@@ -819,11 +1032,11 @@ function dl2(txt,name){const a=document.createElement('a');a.href=URL.createObje
   U.donem=donemler()[0]||'*';
   for(const [k,id] of [['owner','ghOwner'],['repo','ghRepo'],['branch','ghBranch'],['path','ghPath'],['token','ghToken']])if(G[k])$('#'+id).value=G[k];
   if(!G.branch)G.branch='main';if(!G.path)G.path='veri/harcamalar.json';
-  wire();renderAll();setSync();
+  wire();wireFat();renderAll();setSync();
   if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(ghOK()){if(D.dirty)ghPush(true);else ghPull(true)}
 })();
-window.__KH={norm,classify,parsePaste,D:()=>D};
+window.__KH={norm,classify,parsePaste,D:()=>D,pivotFat};
 </script>
 </body>
 </html>
