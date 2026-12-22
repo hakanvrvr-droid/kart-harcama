@@ -368,6 +368,8 @@ const RE_SKIP=/^(ÖDEME|ODEME|ÖNCEKİ DÖNEM|ONCEKI DONEM|TOPLAM)|YURT\s*[İI]�
 const RE_CB=/RESTORANLARDA/i;
 const pad2=n=>String(n).padStart(2,'0');
 function fmtDate(t){const m=String(t||'').match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);if(!m)return '';const y=m[3].length===2?'20'+m[3]:m[3];return `${pad2(m[1])}.${pad2(m[2])}.${y}`}
+const GUN=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+function fmtDateGun(t){const d=fmtDate(t);if(!d)return '';const dt=new Date(+d.slice(6),+d.slice(3,5)-1,+d.slice(0,2));return `${d} ${GUN[dt.getDay()]}`}
 const dateKey=t=>{const d=fmtDate(t);return d?d.slice(6)+d.slice(3,5)+d.slice(0,2):''};
 function pdfToRows(L){
   const rows=[];let skipped=0,cashback=0;
@@ -602,7 +604,7 @@ function renderPivot(){
     if(o){h+=g.f.map(([f,v])=>{
       const k=g.tur+'|'+f,op=U.openF.has(k);
       let r=`<tr class="frm" data-ff="${esc(k)}" style="cursor:pointer"><td class="ind">${op?'▾':'▸'} ${esc(f)}</td><td class="r">${fmt(v)}</td></tr>`;
-      if(op)r+=(g.it.get(f)||[]).slice().sort((a,b)=>dateKey(b.tarih).localeCompare(dateKey(a.tarih))).map(t=>`<tr class="det"><td class="ind2"><b>${fmtDate(t.tarih)||'tarih yok'}</b><br><span class="muted">${esc(cleanRaw(t.islem).slice(0,42))}${t.taksit?' · '+esc(t.taksit):''}</span></td><td class="r">${fmt(t.tutar)}</td></tr>`).join('');
+      if(op)r+=(g.it.get(f)||[]).slice().sort((a,b)=>dateKey(b.tarih).localeCompare(dateKey(a.tarih))).map(t=>`<tr class="det"><td class="ind2"><b>${fmtDateGun(t.tarih)||'tarih yok'}</b><br><span class="muted">${esc(cleanRaw(t.islem).slice(0,42))}${t.taksit?' · '+esc(t.taksit):''}</span></td><td class="r">${fmt(t.tutar)}</td></tr>`).join('');
       return r}).join('')+`<tr class="sub"><td>Toplam ${esc(g.tur)}</td><td class="r">${fmt(g.total)}</td></tr>`}
   }
   $('#pv2').innerHTML=h+`<tr class="gt"><td>Genel Toplam</td><td class="r">${fmt(gt)}</td></tr></tbody>`;
