@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1757ac">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,29 +16,34 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#303030;--blue:#338ced;--hdr:#1c3d57;--hdr-text:#cce3fd;
 --ok:#0aac23;--maybe-bg:#3a2f0b;--unk-bg:#3d1c1c;--input:#232323}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:#1757ac;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;justify-content:space-between}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;width:100%;max-width:100vw}
+header{flex:none;z-index:5;background:#1757ac;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;justify-content:space-between}
 header h1{font-size:17px;margin:0}
 #sync{font-size:12px;background:rgba(255,255,255,.18);border-radius:99px;padding:3px 10px;cursor:pointer}
-main{max-width:760px;margin:0 auto;padding:12px}
+main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px;padding-bottom:20px}
+main>section{max-width:760px;margin:0 auto;min-width:0}
 .tab{display:none}.tab.on{display:block}
-nav{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav{flex:none;position:relative;background:var(--surface);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
 nav button{flex:1;border:0;background:none;color:var(--muted);padding:8px 2px 7px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button span{font-size:20px;line-height:1}
 nav button.on{color:var(--blue);font-weight:600}
 .card{background:var(--surface);border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .card h2{font-size:15px;margin:0 0 8px}
 label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
-input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
-textarea{min-height:160px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+input,select,textarea{width:100%;max-width:100%;min-width:0;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+textarea{min-height:160px;font-size:16px;font-family:ui-monospace,Menlo,monospace}
 .btn{border:0;border-radius:10px;background:var(--blue);color:#fff;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
 .btn.sec{background:transparent;color:var(--blue);border:1px solid var(--blue)}
 .btn.wa{background:#1fa855}
 .btn.danger{background:#dc3c3d}
 .btn.sm{padding:6px 10px;font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.row>*{flex:1}
+.row>*{flex:1;min-width:0}
+input[type=month],input[type=date]{display:block;height:42px;text-align:left}
+input[type=checkbox]{-webkit-appearance:checkbox;appearance:auto}
+select{background-image:none;padding-right:10px}
+table.xl td,table.xl th{word-break:break-word}
 .row .btn{flex:1 1 140px}
 .muted{color:var(--muted);font-size:13px}
 ol.help{padding-left:18px;margin:6px 0;font-size:13.5px}ol.help li{margin:4px 0}
@@ -73,7 +78,7 @@ table.xl tr.det td{background:var(--bg)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
 #modal.on{display:flex}
 #sheet{background:var(--surface);width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#191919;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:30;display:none;max-width:90%;text-align:center}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#191919;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;z-index:30;display:none;max-width:90%;text-align:center}
 canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap;margin:6px 0}
 </style>
@@ -117,7 +122,7 @@ canvas#cv{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
 </section>
 
 <section id="t-islem" class="tab">
-  <div class="row"><select id="liDonem"></select><input id="liSearch" placeholder="Ara…"></div>
+  <div class="row"><select id="liDonem"></select><input id="liSearch" placeholder="Ara: işyeri, tür veya tutar" inputmode="search"></div>
   <div class="chips" id="liFilter"></div>
   <div class="row" style="margin-bottom:8px"><button class="btn sec sm" id="btnAccept">Sarıları öneriyle onayla</button><button class="btn sec sm" id="btnAdd">+ Elle ekle</button></div>
   <div id="liList"></div>
@@ -552,8 +557,15 @@ function renderList(){
   fillDonem($('#liDonem'));
   const base=inScope();const nChk=base.filter(needs).length;
   $('#liFilter').innerHTML=[['check',`Kontrol gerekli (${nChk})`],['all',`Hepsi (${base.length})`],['user','Onaylı']].map(([k,l])=>`<button class="chip ${U.filter===k?'on':''}" data-f="${k}">${l}</button>`).join('');
-  const q=norm(U.q||'');
-  let list=base.filter(t=>U.filter==='all'||(U.filter==='check'?needs(t):t.durum==='user')).filter(t=>!q||norm(t.islem+t.firma+t.tur).includes(q));
+  const raw=(U.q||'').trim(),q=norm(raw),isNum=/^[\d.,\s-]+$/.test(raw)&&/\d/.test(raw);
+  const dec=isNum&&(raw.includes(',')||/\.\d{1,2}$/.test(raw));
+  const qd=isNum?raw.replace(/\D/g,''):'';
+  const hit=t=>{
+    if(!isNum)return norm(t.islem+t.firma+t.tur).includes(q);
+    const a=Math.abs(t.tutar||0);
+    return dec?a.toFixed(2).replace('.','').startsWith(qd):String(Math.floor(a)).startsWith(qd);
+  };
+  let list=raw?base.filter(hit):base.filter(t=>U.filter==='all'||(U.filter==='check'?needs(t):t.durum==='user'));
   const ord={unknown:0,maybe:1,ok:2,user:3};
   list.sort((a,b)=>ord[a.durum]-ord[b.durum]||b.tutar-a.tutar);
   const lbl={ok:'Emin',maybe:'⚠ Tereddüt',unknown:'? Bilinmiyor',user:'✓ Onaylı'};
@@ -754,7 +766,7 @@ function readGhForm(){
 
 /* ---------- genel ---------- */
 function show(t){$$('.tab').forEach(e=>e.classList.toggle('on',e.id==='t-'+t));$$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  if(t==='paylas')renderShare();window.scrollTo(0,0)}
+  if(t==='paylas')renderShare();$('main').scrollTop=0}
 function renderAll(){renderList();renderPivot();if($('#t-paylas').classList.contains('on'))renderShare();
   const c={};D.tx.forEach(t=>c[t.durum]=(c[t.durum]||0)+1);
   $('#stat').textContent=`${D.tx.length} işlem · ${Object.keys(D.rules).length} öğrenilmiş işyeri · ${D.turler.length} tür`;}
